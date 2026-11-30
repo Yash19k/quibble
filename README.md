@@ -3,7 +3,7 @@
 **Quibble is a real-time multiplayer quiz game built entirely on serverless AWS.**
 One person hosts a game and gets a 6-character code, up to 250 players join from their phones, and everyone races the same countdown. Faster correct answers score more points.
 
-`API Gateway (WebSocket + HTTP)` · `AWS Lambda` · `Amazon DynamoDB` · `Amazon S3` · `Amazon CloudWatch` · `AWS IAM`
+`API Gateway (WebSocket + HTTP)` · `AWS Lambda` · `Amazon DynamoDB` · `Amazon S3` · `Amazon EventBridge` · `Amazon CloudWatch` · `Amazon SNS` · `AWS IAM`
 
 ---
 
@@ -13,18 +13,21 @@ One person hosts a game and gets a 6-character code, up to 250 players join from
 - **The server decides everything.** It holds the answers, runs the clock, measures answer speed and scores every answer. The browser only ever sends "I picked option 2"
 - **Speed scoring:** 1000 points for an instant correct answer, sliding down to 500 at the buzzer
 - **Reconnect-safe and self-healing:** refresh or drop your connection mid-game and you land back in the same question; a missed update is recovered automatically
+- **Abandoned games end on their own:** a sweep every 2 minutes closes games everyone left, lobbies nobody is in, frozen phases and anything live for over 4 hours, so the admin console never shows a dead game as live. See [How a game stays consistent](#how-a-game-stays-consistent-without-a-server)
 - **Five question types:** multiple choice, true/false, *type it* (forgives capitals, accents and small typos), *put in order* (partly right still scores) and *closest number* (close guesses earn points; the reveal names the closest guess)
 - **Streaks and double points:** 3+ right answers in a row earn a growing bonus (+100 up to +500); hosts can switch on double-points rounds (always the final question)
 - **Richer results:** answer breakdown, how many got it right, the fastest right answer, the biggest climber, rank arrows and popular typed answers; a podium and awards at the end
 - **Join by QR code:** the lobby draws a QR code of the join link (generated in the browser, no CDN), and the Join card has a **Scan** button that reads it with the phone's camera (the browser's `BarcodeDetector`, or the bundled jsQR decoder on iPhone), with a photo upload when there is no camera. A scan only ever takes the 6-character code; it never opens the scanned link
 - **Emoji reactions** in the lobby, on results and the final screen, batched on the server so a full room costs about one push a second
 - **Big-screen mode (optional):** the host's screen becomes a projector view (huge question, timer, animated leaderboard) and phones become answer pads
+- **Built for phones:** a one-row header, swipeable tabs, a compact question screen, reactions on one row and a full-width Start game button on small screens
 - **My quizzes:** anyone can build their own quiz with any question type, host it, or share a link so others can host it (they never see the answers)
 - **Leaderboards** (all-time and this week) and a personal match history
-- **Admin console** (`admin.html`, admins only): a live dashboard, a live-games monitor that can end any game, full game history, player accounts (rename, ban with a reason, kick, sign out everywhere, reset password, delete), the question bank (bulk delete, JSON import/export, category rename, Open Trivia DB import), player-quiz moderation, leaderboards, a site-wide announcement banner, rate-limit counters, system health and an audit log of every admin action. See [Admin console](#admin-console)
+- **Admin console** (`admin.html`, admins only): a live dashboard, a live-games monitor that can end any game, full game history, player accounts (rename, ban with a reason, kick, sign out everywhere, reset password, delete), the question bank (bulk delete, JSON import/export, category rename, Open Trivia DB import), player-quiz moderation, leaderboards, a site-wide announcement banner, rate-limit counters, system health, an **Analytics** dashboard (who is online right now, usage over time, time spent, devices, games) and an audit log of every admin action. See [Admin console](#admin-console)
 - **Security:** bcrypt passwords, signed JWTs, input validation on every REST call *and* every socket message, per-IP sign-up and failed-login limits (sized for a whole classroom on one Wi-Fi), a message budget per socket, API Gateway throttling, a strict Content-Security-Policy, least-privilege IAM roles. See [Security](#security)
 - **Observability:** structured logs, custom game metrics, alarms and a CloudWatch dashboard, all created by the template
 - **Email alerts:** uptime probes every minute, plus an email when the site goes down or comes back, when errors are logged, when a deploy fails, and on sensitive admin actions. See [Email alerts](#email-alerts)
+- **Deploy guide** (`deploy.html`): a step-by-step page for deploying your own copy with SAM (account safety, tools, Lambda quota, preflight, deploy, seeding, alerts, checks, troubleshooting, costs, updates and teardown)
 
 ## Architecture
 
@@ -50,8 +53,10 @@ One person hosts a game and gets a 6-character code, up to 250 players join from
 | **API Gateway WebSocket API** | Persistent connection for gameplay: `$connect` authenticates, `$default` handles game actions, `$disconnect` marks players offline |
 | **API Gateway HTTP API** | REST endpoints for login, leaderboards, history and the admin panel |
 | **AWS Lambda** | Five Node.js 22 functions on arm64: `api`, `ws-connect`, `ws-message`, `ws-disconnect`, `game-timer` |
-| **Amazon DynamoDB** | Nine on-demand tables (Quizzes holds the quizzes players build; Admin holds the audit log and the announcement). TTL cleans up old games, game-play items, sockets, rate-limit counters and year-old audit entries |
+| **Amazon DynamoDB** | Nine on-demand tables (Quizzes holds the quizzes players build; Admin holds the audit log, the announcement and the analytics visits). TTL cleans up old games, game-play items, sockets, rate-limit counters and year-old audit entries |
 | **Amazon S3** | Hosts the static frontend, served over HTTPS |
+| **Amazon EventBridge** | Runs the abandoned-game sweep every 2 minutes and catches failed deploys |
+| **Amazon SNS** | Sends the alert emails |
 | **Amazon CloudWatch** | Logs, alarms, a dashboard and custom metrics in the `Quibble` namespace |
 | **AWS IAM** | Least-privilege execution role per function |
 
@@ -90,7 +95,7 @@ npm run dev            # http://localhost:5050   (admin@example.com / admin12345
 `npm run dev` runs the **real Lambda handlers** against DynamoDB Local, with a small Node server standing in for API Gateway. It creates the tables and sample questions on first start. Open two browser windows (one private) to play against yourself. Optional settings are listed in `.env.example`.
 
 ```bash
-npm test               # unit tests (scoring, game views, leaderboards, rate limits)
+npm test               # unit tests (scoring, question types, game sweep, analytics, admin, security)
 npm run test:e2e       # end-to-end games over real WebSockets (needs npm run dev running)
 npm run test:load      # 200 players in one game (needs npm run dev running; see "Capacity & scaling")
 ```
@@ -147,6 +152,8 @@ QA_API=<HttpApiUrl> QA_WS=<WebSocketUrl> ADMIN_PASSWORD=<admin password> npm run
 | Games running at once | **About 800** of any size | Each running game keeps one game-timer Lambda busy for its whole duration, out of the 1,000-slot quota. Lobbies don't count |
 | Mass reconnect (a venue's Wi-Fi drops) | Every socket is back within a few seconds for a few thousand players | 500 new WebSocket connections/s per account. The page backs off with jitter (up to 5 s, then 20 s after 5 failed tries) so the crowd spreads out |
 | Accounts and history | Tens of thousands of accounts, about 100,000 game results | Leaderboard refreshes (after every game) and admin pages scan whole tables. Beyond that, keep running totals with DynamoDB Streams |
+
+**Tested on the live deployment** (November 2026, Lambda quota 1,000): 100 players, then 250 (the `MaxPlayers` cap) in one game, with a real person playing alongside the bots. Both passed with no failed requests: for 250 players, joins were acknowledged in 1.35 s and answers in 1.5 s at p95, and each question reached every phone within 0.9 s at p95. Only 5 of 2,863 answers were refused as late, all on the first question (a Lambda warm-up moment, or tabs the test had just disconnected on purpose). The bot accounts and test questions were deleted afterwards.
 
 The per-game numbers come from the local load test. The AWS-wide numbers come from AWS's published limits combined with the per-game load the test measures. To confirm them on AWS, deploy a separate test stack (`QUIBBLE_STACK=quibble-loadtest npm run deploy`) and point the load test at it with `--api`/`--ws`. Never point it at the live stack.
 
@@ -216,6 +223,7 @@ Open `admin.html` (the **Admin** button in the game header) with an admin accoun
 
 | Page | What you can see and do |
 |---|---|
+| **Analytics** | **Online now**: who is on the site this minute (name or guest, page, game, device), with a live graph. For 24 hours, 7, 30 or 90 days (in your time zone), against the previous period: visitors, sessions, time spent, usage by hour and day, a concurrency timeline, a weekday x hour heatmap, pages, devices, browsers, systems and referrers, session lengths, new vs returning players, top players, games and the latest visits |
 | **Overview** | Who is online and which games are live right now; sign-ups, games, active players and plays per day over 7, 30 or 90 days (in your time zone) against the previous period; top players, the question bank by category and type, the newest players, recent games and admin activity |
 | **Live games** | Every lobby and running game, refreshed every 5 s. Open one to follow it question by question (who is online, standings, how many got each question right) or **end it** for everyone with a reason |
 | **Game history** | Every stored game (finished games are kept 30 days, cancelled ones a day), searchable and filterable; each has its final standings, awards and per-question results |
@@ -229,6 +237,8 @@ Open `admin.html` (the **Admin** button in the game header) with an admin accoun
 | **System health** | API and database response times, open sockets, the runtime and game settings in force, and every DynamoDB table's size |
 
 "Sign out everywhere" and "reset password" bump a session version stored on the account and carried in every login token, so exactly the tokens (and sockets) issued before it stop working; an admin can't demote, ban, sign out, reset or delete their own account.
+
+**How analytics are counted.** Every page sends a heartbeat (`public/js/presence.js` → `POST /api/presence`) every 30 seconds while it's visible, and a last one when it closes. Each visit is one item in the Admin table (`SESS#<UTC day>` / visit id) holding the seconds it was visible in each 5-minute slot, plus its pages, games and device. Someone is "online" if their last heartbeat is under 75 seconds old. Guests stay anonymous, no IP addresses are stored, headless browsers and bots are ignored, and visits expire after 200 days.
 
 ## Monitoring
 
@@ -281,7 +291,10 @@ The one thing that always runs is the uptime monitor. Each month that's about 43
 public/                     frontend (vanilla JS, no build step), deployed to S3
   index.html                landing page    play.html       game page
   how-it-works.html         interactive tour of how Quibble is built on AWS (js/how.js, css/how.css)
+  deploy.html               step-by-step guide to deploying your own copy (js/deploy.js, css/deploy.css)
   js/app.js                 player app      js/admin.js     admin console (pages in js/admin/)
+  js/presence.js            heartbeat for "online now" and the Analytics page
+  js/scan.js                QR scanner (BarcodeDetector, else the bundled js/vendor/jsQR.js)
   js/realtime.js            WebSocket client with acks, resends + auto-reconnect
   js/net.js                 HTTP client with retries and backoff
 aws/

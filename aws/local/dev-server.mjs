@@ -391,10 +391,10 @@ function serveStatic(res, url) {
     res.writeHead(403);
     return res.end();
   }
-  // Players use S3's HTTPS endpoint, which has no index/error documents: a missing file is an error there too.
+  // A missing page gets the themed 404 page with a real 404 status, like the hosting in front of the bucket.
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    return res.end('Not found');
+    res.writeHead(404, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(publicDir, '404.html')));
   }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache' });
   fs.createReadStream(file).pipe(res);

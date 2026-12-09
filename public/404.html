@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.amazonaws.com wss://*.amazonaws.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Quibble · Page not found</title>
+  <meta name="theme-color" content="#ff5420">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .nf { max-width: 680px; margin: 0 auto; padding: 56px 20px 80px; }
+    .nf .card { margin: 0; }
+    .nf .code { justify-content: flex-start; padding: 0 0 6px; }
+    .nf .code span { width: 64px; height: 80px; font-size: 2.8rem; }
+    .nf-tag { font: 500 .75rem var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 18px 0 0; }
+    .nf .qtext { margin-top: 6px; }
+    .nf p.lede { color: var(--ink-2); margin: -8px 0 22px; }
+    .nf .opt { text-decoration: none; border: 2px solid #171410; border-radius: var(--r); }
+    .nf .opt:first-child { outline: 3px solid var(--ink); outline-offset: 3px; }
+    @media (max-width: 520px) {
+      .nf { padding-top: 32px; }
+      .nf .opts { grid-template-columns: 1fr; }
+      .nf .code span { width: 52px; height: 66px; font-size: 2.2rem; }
+    }
+  </style>
+</head>
+<body data-page="notfound">
+  <header class="top">
+    <a class="brand" href="/index.html">Quib<span>ble</span></a>
+    <nav>
+      <a class="btn small" href="/index.html">Home</a>
+    </nav>
+  </header>
+
+  <main class="nf">
+    <div class="card">
+      <div class="code" aria-hidden="true"><span>4</span><span>0</span><span>4</span></div>
+      <p class="nf-tag">Error 404 · Page not found</p>
+      <h1 class="qtext">Where did this page go?</h1>
+      <p class="lede">It doesn't exist, or the link has a typo. Pick an answer, any answer: they all lead somewhere real.</p>
+      <nav class="opts" aria-label="Where to go next">
+        <a class="opt" href="/index.html">Back to the home page</a>
+        <a class="opt" href="/play.html">Play a quiz</a>
+        <a class="opt" href="/how-it-works.html">How it works</a>
+        <a class="opt" href="/deploy.html">Deploy guide</a>
+      </nav>
+    </div>
+  </main>
+</body>
+</html>

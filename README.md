@@ -117,7 +117,7 @@ npm run seed           # first time only: admin account + the sample questions
 npm run deploy -- AlertEmail=you@example.com   # once: email alerts (see Monitoring > Email alerts)
 ```
 
-The deploy prints the **`WebsiteUrl`**, an HTTPS link like `https://<bucket>.s3.<region>.amazonaws.com/index.html`. Share that one. The old plain-HTTP website address is still there (`WebsiteHttpUrl`), but browsers warn about HTTP pages. The HTTPS address has no index page, so links always name a file: `/index.html`, `/play.html?code=ABC123`.
+The deploy prints the **`WebsiteUrl`**, an HTTPS link like `https://<bucket>.s3.<region>.amazonaws.com/index.html`. Share that one. The old plain-HTTP website address is still there (`WebsiteHttpUrl`), but browsers warn about HTTP pages. The HTTPS address has no index page, so links always name a file: `/index.html`, `/play.html?code=ABC123`. It has no error page either: a mistyped path there returns S3's XML `AccessDenied`. The themed "page not found" page (`404.html`) shows on the HTTP website address and on the local dev server.
 
 Run `npm run deploy` again to ship changes. If only the frontend changed, `npm run publish` is enough. Template parameters go after `--` as `Name=value` (for example `npm run deploy -- LateGraceMs=5000 MaxPlayers=250`) and stay set for later deploys until you change them.
 
@@ -292,6 +292,7 @@ public/                     frontend (vanilla JS, no build step), deployed to S3
   index.html                landing page    play.html       game page
   how-it-works.html         interactive tour of how Quibble is built on AWS (js/how.js, css/how.css)
   deploy.html               step-by-step guide to deploying your own copy (js/deploy.js, css/deploy.css)
+  404.html                  themed "page not found" page (S3 website ErrorDocument, dev server 404s)
   js/app.js                 player app      js/admin.js     admin console (pages in js/admin/)
   js/presence.js            heartbeat for "online now" and the Analytics page
   js/scan.js                QR scanner (BarcodeDetector, else the bundled js/vendor/jsQR.js)
@@ -313,7 +314,7 @@ aws/
 - Logging out forgets the token in the browser; the token itself stays valid until it expires (7 days) unless an admin uses "sign out everywhere". Players have no self-service "sign out everywhere".
 - The site is served from S3, which can't send HTTP security headers: the CSP is a `<meta>` tag, so `frame-ancestors` (clickjacking) can't be set. CloudFront in front of the bucket would add real headers.
 - Typed answers ("type it" questions) from other players are shown on the reveal screen without a profanity filter.
-- The site is served from S3's HTTPS endpoint, which has no index page and an `amazonaws.com` address. Put CloudFront in front of the bucket for a custom domain and `/` URLs.
+- The site is served from S3's HTTPS endpoint, which has no index page, no error page (a missing path returns XML `AccessDenied`, not `404.html`) and an `amazonaws.com` address. Put CloudFront in front of the bucket for a custom domain, `/` URLs and the themed 404 page on HTTPS.
 
 ## License
 

@@ -129,13 +129,20 @@ export function normalizeAnswer(q, data) {
   return { answer: value };
 }
 
-/** Lowercase, no accents / punctuation / leading article, single spaces. */
+// Letters that NFD doesn't split into a base letter plus an accent, folded to what people type on a plain keyboard.
+const FOLD = { ß: 'ss', ł: 'l', ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
+
+/**
+ * Lowercase, no Latin accents / punctuation / leading article, single spaces. Letters and digits of every script are
+ * kept (Москва, 東京, दिल्ली), with their combining marks outside the Latin accent block.
+ */
 export function normalizeText(s) {
   return String(s ?? '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ßłøæœđðþı]/g, (c) => FOLD[c])
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N} ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(the|a|an) /, '');

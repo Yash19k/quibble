@@ -23,6 +23,19 @@ test('typed answers forgive case, accents, articles and small typos, but not wro
   assert.ok(!Q.typedMatches('', ['Paris']));
 });
 
+test('typed answers work in every script, and letters NFD keeps whole are folded', () => {
+  assert.ok(Q.typedMatches('東京', ['東京']));
+  assert.ok(Q.typedMatches('москва', ['Москва']));
+  assert.ok(Q.typedMatches('दिल्ली', ['दिल्ली']));
+  assert.ok(Q.typedMatches('Αθήνα', ['Αθηνα']));
+  assert.ok(!Q.typedMatches('大阪', ['東京']));
+  assert.ok(Q.typedMatches('Lodz', ['Łódź']));
+  assert.ok(Q.typedMatches('Strasse', ['Straße']));
+  assert.ok(Q.typedMatches('Kobenhavn', ['København']));
+  assert.ok(Q.typedMatches('Istanbul', ['İstanbul']));
+  assert.equal(Q.normalizeText('?!…'), '');
+});
+
 test('order questions are never shown pre-solved, and the key maps back to the items', () => {
   const q = { type: 'order', text: 'Order', items: ['a', 'b', 'c', 'd'], timeLimit: 20 };
   for (let i = 0; i < 200; i++) {

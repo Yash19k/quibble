@@ -69,3 +69,10 @@ test('a resent quiz create maps to the same id, and only for the same owner', ()
   assert.notEqual(a, quizIdFor('user-1', 'req-other123'));
   assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+test('typed questions refuse accepted answers no player could ever match', () => {
+  const q = (answers) => questionSchema.safeParse({ type: 'type', text: 'Capital of Japan?', answers }).success;
+  assert.equal(q(['東京']), true);
+  assert.equal(q(['Tokyo', '?!']), false);
+  assert.equal(q(['…']), false);
+});

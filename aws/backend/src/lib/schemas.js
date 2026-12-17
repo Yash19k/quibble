@@ -1,6 +1,7 @@
 // Input validation for REST bodies AND WebSocket messages - sockets are an attack surface too.
 import { z } from 'zod';
 import { imagesAllowed } from './images.js';
+import { normalizeText } from './qtypes.js';
 
 // Names that would pass for staff on leaderboards, lobbies and the big screen. Only self sign-up is checked: an admin
 // can still give anyone such a name from the admin console.
@@ -58,6 +59,8 @@ export const questionSchema = z
       need(q.correctIndex === 0 || q.correctIndex === 1, 'correctIndex', 'must be 0 (true) or 1 (false)');
     } else if (q.type === 'type') {
       need(q.answers?.length, 'answers', 'needs at least one accepted answer');
+      // An answer that is only punctuation or symbols could never be matched by anything a player types.
+      need(!q.answers?.some((a) => !normalizeText(a)), 'answers', 'each accepted answer needs at least one letter or digit');
     } else if (q.type === 'order') {
       need(q.items && q.items.length >= 3, 'items', 'needs 3 to 5 items');
       need(q.items && new Set(q.items.map((s) => s.toLowerCase())).size === q.items.length, 'items', 'must all be different');

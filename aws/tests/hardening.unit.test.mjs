@@ -1,14 +1,17 @@
-// Unit tests for input hardening: JWT algorithm pinning, password limits, OpenTDB import, WebSocket action lookup.
+// Unit tests for input hardening: JWT algorithm pinning, password limits, OpenTDB import, WebSocket action lookup and
+// message budget.
 // No AWS or dev server needed:  node --test aws/tests/hardening.unit.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.JWT_SECRET ||= 'x'.repeat(48);
+process.env.CONNECTIONS_TABLE ||= 'test-connections'; // never reached: ddb.send is stubbed below
 
 const { signToken, verifyToken } = await import('../backend/src/lib/auth.js');
 const { registerSchema } = await import('../backend/src/lib/schemas.js');
 const { fetchTriviaQuestions } = await import('../backend/src/lib/trivia.js');
 const { handler: wsMessage } = await import('../backend/src/handlers/wsMessage.js');
+const { ddb } = await import('../backend/src/lib/db.js');
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
@@ -66,18 +69,55 @@ test('imported questions that break the question rules are skipped', async () =>
   assert.deepEqual(qs.map((q) => q.text), ['Fine?']);
 });
 
-// ---------- WebSocket action lookup ----------
-test('Object.prototype names are not WebSocket actions', async () => {
+// ---------- WebSocket action lookup and message budget ----------
+// Stand-in for the connections table: every frame must be counted on the socket's record before anything else.
+async function withSocket(hits, fn) {
   const sent = [];
-  globalThis.__QUIBBLE_LOCAL__ = { send: async (_id, data) => sent.push(JSON.parse(data)) };
+  const closed = [];
+  let touches = 0;
+  const realSend = ddb.send;
+  ddb.send = async () => {
+    touches++;
+    return { Attributes: { connectionId: 'c1', userId: 'u1', rlWin: 0, rlHits: typeof hits === 'function' ? hits(touches) : hits } };
+  };
+  globalThis.__QUIBBLE_LOCAL__ = {
+    send: async (_id, data) => sent.push(JSON.parse(data)),
+    close: async (id) => closed.push(id),
+  };
   try {
-    for (const event of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
-      sent.length = 0;
-      const res = await wsMessage({ requestContext: { connectionId: 'c1' }, body: JSON.stringify({ id: 1, event }) });
-      assert.equal(res.statusCode, 200);
-      assert.deepEqual(sent, [{ type: 'ack', id: 1, ok: false, error: 'Unknown action.' }]);
-    }
+    await fn({ sent, closed, touches: () => touches });
   } finally {
+    ddb.send = realSend;
     delete globalThis.__QUIBBLE_LOCAL__;
   }
+}
+
+const frame = (body) => wsMessage({ requestContext: { connectionId: 'c1' }, body });
+
+test('Object.prototype names are not WebSocket actions', async () => {
+  await withSocket(1, async ({ sent }) => {
+    for (const event of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      const res = await frame(JSON.stringify({ id: 1, event }));
+      assert.equal(res.statusCode, 200);
+    }
+    assert.deepEqual(sent, []); // dropped without a reply
+  });
+});
+
+test('unknown actions and malformed JSON count against the socket budget', async () => {
+  await withSocket(1, async ({ sent, touches }) => {
+    assert.equal((await frame('{"id":1,"event":"nope"}')).statusCode, 200);
+    assert.equal((await frame('{not json')).statusCode, 400);
+    assert.equal(touches(), 2);
+    assert.deepEqual(sent, []);
+  });
+});
+
+test('a socket flooding junk frames is closed like any other flood', async () => {
+  await withSocket((n) => n * 100, async ({ sent, closed }) => {
+    await frame('{"id":1,"event":"nope"}'); // 100 hits: over the soft limit
+    assert.deepEqual(sent, [{ type: 'ack', id: 1, ok: false, error: 'Too many requests. Slow down a little.' }]);
+    await frame('{not json'); // 200 hits: over the hard limit
+    assert.deepEqual(closed, ['c1']);
+  });
 });

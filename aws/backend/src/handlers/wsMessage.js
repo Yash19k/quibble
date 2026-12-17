@@ -37,11 +37,11 @@ const isTransient = (err) =>
 
 export const handler = async (event) => {
   const connectionId = event.requestContext.connectionId;
-  let msg;
+  let msg = null;
   try {
     msg = JSON.parse(event.body || '{}');
   } catch {
-    return { statusCode: 400 };
+    // Counted below like any other frame, then dropped.
   }
   const id = msg?.id;
   const ack = (payload) => sendTo(connectionId, { type: 'ack', id, ...payload });
@@ -49,13 +49,11 @@ export const handler = async (event) => {
   // Own properties only: "constructor", "__proto__", "toString"... must not resolve to Object.prototype members.
   const name = typeof msg?.event === 'string' ? msg.event : '';
   const action = Object.hasOwn(actions, name) && Object.hasOwn(wsSchemas, name) ? actions[name] : null;
-  if (!action) {
-    await ack({ ok: false, error: 'Unknown action.' });
-    return { statusCode: 200 };
-  }
 
   const deferred = [];
   try {
+    // Every frame counts against this socket's budget, including malformed JSON and unknown actions: each one costs a
+    // Lambda run, so a script sending junk must hit the limits just like one sending real actions.
     // Strongly consistent: the socket and the user may have been created milliseconds ago. Counting the message
     // against this socket's budget is part of the same (single) read of its record.
     const conn = await touchConnection(connectionId);
@@ -70,6 +68,8 @@ export const handler = async (event) => {
       await ack({ ok: false, error: 'Too many requests. Slow down a little.' });
       return { statusCode: 200 };
     }
+    // Junk is dropped without a reply: answering it would cost a push per frame. Our own page never sends any.
+    if (!action) return { statusCode: msg ? 200 : 400 };
     // Re-read the user on every message so bans apply instantly.
     const user = conn && (await getUserById(conn.userId, { consistent: true }));
     if (!user || user.banned) {
@@ -91,14 +91,14 @@ export const handler = async (event) => {
       now: Number(event.requestContext.requestTimeEpoch) || Date.now(),
       defer: (fn) => deferred.push(fn),
     };
-    const data = parse(wsSchemas[msg.event], msg.data);
+    const data = parse(wsSchemas[name], msg.data);
     const result = await action(user, data, ctx);
     await ack({ ok: true, ...(result || {}) });
   } catch (err) {
     if (err instanceof GameError) await ack({ ok: false, error: err.message });
     else if (err.validation) await ack({ ok: false, error: 'Invalid request.' });
     else {
-      log('error', `ws ${msg.event} failed`, { error: err, connectionId });
+      log('error', `ws ${name || '(unparsed)'} failed`, { error: err, connectionId });
       await ack({ ok: false, error: 'The server is busy, please try again.', retry: isTransient(err) });
     }
   }
@@ -108,7 +108,7 @@ export const handler = async (event) => {
     try {
       await fn();
     } catch (error) {
-      log('error', `deferred work after ${msg.event} failed`, { error, connectionId });
+      log('error', `deferred work after ${name} failed`, { error, connectionId });
     }
   }
   return { statusCode: 200 };

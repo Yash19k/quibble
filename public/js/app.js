@@ -804,7 +804,7 @@ function playTab(body) {
     } else {
       const cats = selectedCats.size ? `${selectedCats.size} categor${selectedCats.size === 1 ? 'y' : 'ies'}` : 'all categories';
       const types = hostPrefs.types.size ? `${hostPrefs.types.size} question types` : 'every question type';
-      what = `${questionCount} questions · ${cats} · ${types}`;
+      what = `${questionCount} question${questionCount === 1 ? '' : 's'} · ${cats} · ${types}`;
     }
     summary.replaceChildren(el('b', {}, what), el('span', {}, extras.join(' · ')));
   };
@@ -863,7 +863,7 @@ function playTab(body) {
     const pool = selectedCats.size
       ? [...selectedCats].reduce((s, c) => s + (catCounts.get(c) || 0), 0)
       : [...catCounts.values()].reduce((s, n) => s + n, 0);
-    catHint.textContent = `${selectedCats.size ? `${selectedCats.size} selected` : 'All categories'} · ${pool} questions`;
+    catHint.textContent = `${selectedCats.size ? `${selectedCats.size} selected` : 'All categories'} · ${pool} question${pool === 1 ? '' : 's'}`;
     paintTypes();
   }
 
@@ -1401,7 +1401,7 @@ function fullscreenButton() {
 function hostLine() {
   const what = room.quizTitle ? `“${room.quizTitle}”` : room.category || 'All categories';
   const mode = room.bigScreen ? ' (big screen)' : room.hostPlays ? ' (playing)' : ' (presenter)';
-  return `Hosted by ${room.hostName || 'the host'}${mode} · ${room.total} questions · ${what}`;
+  return `Hosted by ${room.hostName || 'the host'}${mode} · ${room.total} question${room.total === 1 ? '' : 's'} · ${what}`;
 }
 
 /** A canvas with the QR code of `link` (null if it can't be drawn). */
@@ -1897,6 +1897,8 @@ async function submitAnswer(payload, shown) {
 }
 
 function answerHotkey(e) {
+  // A key pressed in an open dialog (Log out, Cancel game...) is meant for the dialog, not for the question behind it.
+  if (document.querySelector('dialog[open]')) return;
   if (!questionUi || !questionUi.tap || e.altKey || e.ctrlKey || e.metaKey || e.target?.closest?.('input, textarea, select')) return;
   const i = '1234'.indexOf(e.key);
   if (i >= 0 && i < questionUi.options.length && !questionUi.options[i].disabled) {

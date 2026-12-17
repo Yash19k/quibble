@@ -103,6 +103,10 @@ nav .who { font: 500 .85rem var(--mono); color: var(--ink-2); display: inline-fl
 nav .who::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
 
 main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+/* Titles, questions, options and names come from users: one long unbroken word must wrap, not push the page sideways.
+   Flex and grid children also need min-width: 0, or they refuse to shrink below their longest word. */
+main, dialog { overflow-wrap: anywhere; }
+main :where(.opt-text, .guesses li > span, .player) { min-width: 0; max-width: 100%; }
 
 /* ---------- surfaces ---------- */
 .card {

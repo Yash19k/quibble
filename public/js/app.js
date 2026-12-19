@@ -690,24 +690,27 @@ async function leaveBuilderOk() {
   return ok;
 }
 
-function renderHome() {
+function renderHome({ focusTab = false } = {}) {
   screen = 'home';
-  const tabs = el('div', { class: 'tabs', role: 'tablist' },
+  const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Home' },
     ...[['play', 'Play'], ['quizzes', 'My quizzes'], ['leaderboard', 'Leaderboard'], ['history', 'My games']].map(([id, label]) =>
       el('button', {
-        role: 'tab', 'aria-selected': String(homeTab === id), class: homeTab === id ? 'active' : '',
+        role: 'tab', id: `home-tab-${id}`, 'aria-controls': 'home-panel',
+        'aria-selected': String(homeTab === id), class: homeTab === id ? 'active' : '',
         onclick: async () => {
           if (!(await leaveBuilderOk())) return;
           homeTab = id;
-          renderHome();
+          renderHome({ focusTab: true });
         },
       }, label)));
-  const body = el('div', { role: 'tabpanel' });
+  const body = el('div', { role: 'tabpanel', id: 'home-panel', 'aria-labelledby': `home-tab-${homeTab}` });
   clear(app).append(tabs, body);
   if (homeTab === 'play') playTab(body);
   if (homeTab === 'quizzes') quizzesTab(body);
   if (homeTab === 'leaderboard') leaderboardTab(body);
   if (homeTab === 'history') historyTab(body);
+  // The screen is rebuilt on every switch: put keyboard focus back on the tab that was pressed, not on <body>.
+  if (focusTab) tabs.querySelector('[aria-selected="true"]')?.focus();
 }
 
 async function loadCategories() {

@@ -622,6 +622,10 @@ export async function leave(user, data, ctx) {
   }
   await clearCurrentGame(user.id, code);
   if (ctx?.connectionId) await clearConnectionGame(ctx.connectionId, code);
+  // The player's other tabs still have this game and seat cached on their sockets, and submitAnswer trusts that cache.
+  // The seat goes back to the pool, so a forgotten tab could later answer in a game it left, in someone else's seat.
+  const others = (await connectionsForUser(user.id)).filter((c) => c.connectionId !== ctx?.connectionId && c.gameCode === code);
+  await Promise.all(others.map((c) => clearConnectionGame(c.connectionId, code)));
   ctx?.defer?.(() => requestLobbyBroadcast(code));
   return {};
 }

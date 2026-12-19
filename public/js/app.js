@@ -674,13 +674,33 @@ async function signUp({ email, username, password }) {
 }
 
 // ---------- home ----------
+// True while the quiz builder holds changes that aren't saved. Only trusted while the builder is still on screen, so
+// a flag left behind by some other way out of it (a game invite, an admin page) never nags.
+let unsavedQuiz = false;
+const builderOpen = () => !!document.querySelector('.quiz-questions');
+window.addEventListener('beforeunload', (e) => {
+  if (unsavedQuiz && builderOpen()) e.preventDefault(); // the browser asks "Leave site?" itself
+});
+
+/** Ask before throwing away unsaved quiz edits. Resolves true when it's fine to leave the builder. */
+async function leaveBuilderOk() {
+  if (!unsavedQuiz || !builderOpen()) return true;
+  const ok = await confirmDialog({ title: 'Discard your changes?', message: 'Anything you changed since the last save is lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true });
+  if (ok) unsavedQuiz = false;
+  return ok;
+}
+
 function renderHome() {
   screen = 'home';
   const tabs = el('div', { class: 'tabs', role: 'tablist' },
     ...[['play', 'Play'], ['quizzes', 'My quizzes'], ['leaderboard', 'Leaderboard'], ['history', 'My games']].map(([id, label]) =>
       el('button', {
         role: 'tab', 'aria-selected': String(homeTab === id), class: homeTab === id ? 'active' : '',
-        onclick: () => { homeTab = id; renderHome(); },
+        onclick: async () => {
+          if (!(await leaveBuilderOk())) return;
+          homeTab = id;
+          renderHome();
+        },
       }, label)));
   const body = el('div', { role: 'tabpanel' });
   clear(app).append(tabs, body);
@@ -1188,12 +1208,15 @@ function quizBuilder(body, quiz) {
   const error = el('div', { class: 'error', role: 'alert' });
   const entries = [];
   const addBtn = el('button', { type: 'button', class: 'ghost block with-icon add-question', onclick: () => add(null, true) }, icon('plus'), 'Add a question');
+  unsavedQuiz = false;
+  const touched = () => { unsavedQuiz = true; };
 
   function move(entry, delta) {
     const i = entries.indexOf(entry);
     const j = i + delta;
     if (j < 0 || j >= entries.length) return;
     [entries[i], entries[j]] = [entries[j], entries[i]];
+    touched();
     renumber();
   }
   function add(q, focus) {
@@ -1208,12 +1231,14 @@ function quizBuilder(body, quiz) {
         el('button', { type: 'button', class: 'ghost danger small', onclick: () => {
           if (entries.length === 1) return toast('A quiz needs at least one question.');
           entries.splice(entries.indexOf(entry), 1);
+          touched();
           renumber();
         } }, 'Remove')),
       ed.node);
     entries.push(entry);
     renumber();
-    if (focus) {
+    if (focus) { // added by the author (the initial questions are added without focus)
+      touched();
       entry.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       ed.focus();
     }
@@ -1251,6 +1276,7 @@ function quizBuilder(body, quiz) {
       await api(quiz?.id ? `/api/quizzes/${quiz.id}` : '/api/quizzes', {
         method: quiz?.id ? 'PUT' : 'POST', body: quiz?.id ? payload : { ...payload, requestId },
       });
+      unsavedQuiz = false;
       toast('Quiz saved');
       quizzesTab(body);
     } catch (err) {
@@ -1273,8 +1299,17 @@ function quizBuilder(body, quiz) {
       el('div', { class: 'row' },
         save,
         el('button', { class: 'ghost', onclick: async () => {
-          if (await confirmDialog({ title: 'Discard your changes?', message: 'Anything you changed since the last save is lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })) quizzesTab(body);
+          if (await confirmDialog({ title: 'Discard your changes?', message: 'Anything you changed since the last save is lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })) {
+            unsavedQuiz = false;
+            quizzesTab(body);
+          }
         } }, 'Cancel'))));
+  // Typing, ticking and picking anywhere in the form (title, questions, options) counts as a change.
+  for (const node of [title, desc, shared, list]) {
+    node.addEventListener('input', touched);
+    node.addEventListener('change', touched);
+  }
+  list.addEventListener('click', (e) => { if (e.target.closest('.type-box')) touched(); }); // switching a question's type
   title.focus();
 }
 

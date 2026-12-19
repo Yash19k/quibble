@@ -29,6 +29,10 @@ import { ROOT_DIR } from '../scripts/stack.mjs';
 import { seedQuestions } from '../scripts/questions.js';
 
 const PORT = Number(process.env.LOCAL_PORT) || 5050;
+// This machine only by default: the dev server has a committed JWT secret, a default admin and unauthenticated
+// /__local endpoints, so anyone else on the Wi-Fi could sign in as admin. LOCAL_HOST=0.0.0.0 opens it to the network
+// (to try it on a phone), on a network you trust.
+const HOST = process.env.LOCAL_HOST || '127.0.0.1';
 const DDB = process.env.DYNAMODB_ENDPOINT || 'http://localhost:8000';
 const PREFIX = process.env.LOCAL_TABLE_PREFIX || 'quibble-local-';
 const CONCURRENCY = Math.max(0, Math.floor(Number(process.env.LOCAL_LAMBDA_CONCURRENCY) || 0)); // 0 = unlimited
@@ -513,8 +517,11 @@ server.on('error', (err) => {
   process.exit(1);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`Quibble (local AWS emulation) on http://localhost:${PORT}`);
+  if (!['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
+    console.log(`  listening on ${HOST}: other devices on this network can reach it, and sign in with the dev admin`);
+  }
   const set = PASSTHROUGH.filter((n) => process.env[n]).map((n) => `${n}=${process.env[n]}`);
   if (set.length) console.log(`  settings: ${set.join(' ')}`);
   if (CONCURRENCY) console.log(`  Lambda concurrency limit: ${CONCURRENCY} (extra invocations are throttled like on AWS)`);

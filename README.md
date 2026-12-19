@@ -92,7 +92,7 @@ docker run -d -p 8000:8000 --name quibble-dynamodb amazon/dynamodb-local
 npm run dev            # http://localhost:5050   (admin@example.com / admin12345)
 ```
 
-`npm run dev` runs the **real Lambda handlers** against DynamoDB Local, with a small Node server standing in for API Gateway. It creates the tables and sample questions on first start. Open two browser windows (one private) to play against yourself. Optional settings are listed in `.env.example`.
+`npm run dev` runs the **real Lambda handlers** against DynamoDB Local, with a small Node server standing in for API Gateway. It creates the tables and sample questions on first start. Open two browser windows (one private) to play against yourself. It only listens on this machine; to join from a phone on the same Wi-Fi, start it with `LOCAL_HOST=0.0.0.0` on a network you trust (anyone there could sign in as the dev admin). Optional settings are listed in `.env.example`.
 
 ```bash
 npm test               # unit tests (scoring, question types, game sweep, analytics, admin, security)

@@ -133,6 +133,11 @@ QA_API=<HttpApiUrl> QA_WS=<WebSocketUrl> ADMIN_PASSWORD=<admin password> npm run
 
 **Tear down:** empty the website bucket, then run `sam delete --stack-name quibble`.
 
+## AWS console tour
+
+New to AWS? [See Quibble in the AWS Console](docs/aws-console/README.md): 6 screenshots of the running app, with the
+important settings numbered and explained.
+
 ## Capacity & scaling
 
 **Targets**, checked by the load test:

@@ -10,7 +10,8 @@ import {
   updateQuestion,
 } from '../lib/questions.js';
 import {
-  adminDeleteQuiz, createQuiz, deleteQuiz, getQuiz, listAllQuizzes, listQuizzes, quizFull, quizSummary, setShared, updateQuiz,
+  adminDeleteQuiz, canUseQuiz, createQuiz, deleteQuiz, getQuiz, listAllQuizzes, listQuizzes, quizFull, quizSummary, setShared,
+  updateQuiz,
 } from '../lib/quizzes.js';
 import { leaderboard, history, aggregate, allResults, refreshBoards } from '../lib/results.js';
 import { forceCancel, gameStats, kickUser } from '../lib/game.js';
@@ -132,7 +133,7 @@ const routes = [
     const user = await requireAuth(event);
     const quiz = await getQuiz(params.id);
     if (quiz && quiz.ownerId === user.id) return { quiz: quizFull(quiz), mine: true };
-    if (quiz?.shared) return { quiz: quizSummary(quiz), mine: false };
+    if (await canUseQuiz(quiz, user.id)) return { quiz: quizSummary(quiz), mine: false };
     throw new HttpError(404, "That quiz doesn't exist or isn't shared.");
   }],
 

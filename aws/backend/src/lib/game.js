@@ -14,7 +14,7 @@ import { ddb, scanAll, nowIso, sleep } from './db.js';
 import { env } from './config.js';
 import { GameError } from './errors.js';
 import { pickRandom } from './questions.js';
-import { getQuiz } from './quizzes.js';
+import { canUseQuiz, getQuiz } from './quizzes.js';
 import * as Q from './qtypes.js';
 import { maskImages } from './images.js';
 import { getUserById, setCurrentGame, clearCurrentGame, userKey, publicUser, lockJoin, unlockJoin } from './users.js';
@@ -413,7 +413,7 @@ export async function create(user, data, ctx) {
   if (data.quizId) {
     // A quiz someone made: its own questions, in its own order (or shuffled).
     const quiz = await getQuiz(data.quizId);
-    if (!quiz || (quiz.ownerId !== user.id && !quiz.shared)) throw new GameError("That quiz doesn't exist or isn't shared.");
+    if (!(await canUseQuiz(quiz, user.id))) throw new GameError("That quiz doesn't exist or isn't shared.");
     if (!quiz.questions?.length) throw new GameError('That quiz has no questions yet.');
     picked = data.shuffle ? sampleAll(quiz.questions) : quiz.questions;
     quizTitle = quiz.title;

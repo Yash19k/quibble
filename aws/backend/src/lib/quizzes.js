@@ -7,6 +7,7 @@ import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } fr
 import { ddb, scanAll, idFromRequest, isConditionFailed, nowIso } from './db.js';
 import { env } from './config.js';
 import { HttpError } from './errors.js';
+import { getUserById } from './users.js';
 
 export const MAX_QUIZZES_PER_USER = 50;
 
@@ -30,6 +31,15 @@ export const quizFull = (q) => ({
 export async function getQuiz(id) {
   const res = await ddb.send(new GetCommand({ TableName: env.quizzesTable, Key: { id }, ConsistentRead: true }));
   return res.Item ?? null;
+}
+
+/** May `userId` open and host this quiz? Its owner always; anyone else while it is shared and its owner isn't banned. */
+export async function canUseQuiz(quiz, userId) {
+  if (!quiz) return false;
+  if (quiz.ownerId === userId) return true;
+  if (!quiz.shared) return false;
+  const owner = await getUserById(quiz.ownerId, { consistent: true }); // so a ban counts from the next request on
+  return !!owner && !owner.banned;
 }
 
 /** The owner's quizzes, most recently edited first. */

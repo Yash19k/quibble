@@ -1375,7 +1375,7 @@ test('admin console: rename, ban with a reason, kick, sign out everywhere, reset
   assert.ok(page2.entries[0].id < page1.entries[1].id, 'the next page starts after the last entry');
 });
 
-test('admin console: question import / rename / bulk delete, quiz moderation, announcement, rate limits, system', { timeout: 60_000 }, async () => {
+test('admin console: question import / rename / bulk delete, quiz moderation, announcement, rate limits, system', { timeout: 60_000 }, async (t) => {
   const token = await adminToken();
   const cat = `E2E imp ${tag(3)}`;
   const qs = [1, 2, 3].map((i) => ({ type: 'truefalse', text: `Import test ${cat} ${i}?`, correctIndex: 0, category: cat }));
@@ -1425,6 +1425,20 @@ test('admin console: question import / rename / bulk delete, quiz moderation, an
   const resent = await api('/api/quizzes', create);
   assert.equal(resent.body.quiz.id, made.id);
   assert.equal(resent.body.quiz.shared, false);
+
+  // Banning a player takes their shared quizzes offline too; lifting the ban brings them back.
+  const link = (await api('/api/quizzes', { method: 'POST', token: owner.token, body: { ...QUIZ, shared: true } })).body.quiz.id;
+  const c = await connect(t, other);
+  await c.hello();
+  const host = () => c.send('game:create', { quizId: link, requestId: rid() });
+  const setBan = (banned) => api(`/api/admin/users/${owner.id}`, { method: 'PATCH', token, body: { banned } });
+  assert.equal((await setBan(true)).status, 200);
+  assert.equal((await api(`/api/quizzes/${link}`, { token: other.token })).status, 404, 'the link of a banned player is dead');
+  assert.equal((await host()).error, "That quiz doesn't exist or isn't shared.");
+  assert.equal((await setBan(false)).status, 200);
+  assert.equal((await api(`/api/quizzes/${link}`, { token: other.token })).status, 200);
+  assert.equal((await host()).ok, true);
+  assert.equal((await c.send('game:cancel', {})).ok, true);
   assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'DELETE', token })).status, 200);
   assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: owner.token })).status, 404);
   assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'DELETE', token })).status, 404);

@@ -54,23 +54,34 @@ export async function render(body, args, ctx) {
   let liveTrail = []; // [{ t, value }] online counts seen while this page is open
   const slots = { live: el('div'), report: el('div') };
   const updated = el('span', { class: 'updated' });
+  let reportLoad = null; // the newest report request still running
+  let liveBusy = false;
 
+  /** Only the newest request may draw: a slow answer for the old range must not replace the new one. */
   async function loadReport({ quiet = false } = {}) {
+    if (quiet && reportLoad) return; // the background refresh never replaces a load the admin asked for
+    const load = {};
+    reportLoad = load;
     if (!report) loading(slots.report);
     else if (!quiet) slots.report.classList.add('refetching');
     try {
       const next = await api(`/api/admin/analytics?range=${range}&tz=${tz}`);
-      if (!ctx.isCurrent()) return;
+      if (!ctx.isCurrent() || reportLoad !== load) return;
       report = next;
       drawReport();
     } catch (err) {
-      if (ctx.isCurrent() && !report) failed(slots.report, err, () => loadReport());
+      if (ctx.isCurrent() && reportLoad === load && !report) failed(slots.report, err, () => loadReport());
     } finally {
-      slots.report.classList.remove('refetching');
+      if (reportLoad === load) {
+        reportLoad = null;
+        slots.report.classList.remove('refetching');
+      }
     }
   }
 
   async function loadLive() {
+    if (liveBusy) return; // on a slow network polls would pile up behind each other
+    liveBusy = true;
     try {
       const next = await api('/api/admin/analytics/live');
       if (!ctx.isCurrent()) return;
@@ -83,6 +94,8 @@ export async function render(body, args, ctx) {
       updated.textContent = `Live · updated ${timeFmt.format(next.generatedAt)}`;
     } catch (err) {
       if (ctx.isCurrent() && !liveData) failed(slots.live, err, loadLive);
+    } finally {
+      liveBusy = false;
     }
   }
 

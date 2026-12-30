@@ -458,7 +458,8 @@ test('hello: protocol check, profile in the ack, ping, no-ops outside a game', a
   assert.equal((await c.send('game:start', {})).ok, false);
   assert.equal((await c.send('room:leave', {})).ok, true, 'leaving without a game is a no-op');
   assert.equal((await c.send('game:cancel', {})).ok, true, 'cancelling without a game is a no-op');
-  assert.equal((await c.send('no:such:action', {})).ok, false);
+  // Junk is dropped without a reply (wsMessage.js). The join below shows the socket itself still works.
+  await assert.rejects(c.send('no:such:action', {}, { timeoutMs: 1000 }), /no ack for no:such:action/);
   assert.equal((await c.send('room:join', { code: 'ZZZZZZ' })).error, 'No game with that code.');
 });
 
@@ -1026,10 +1027,7 @@ test(`the ${SPEC_MAX_PLAYERS + 1}st join gets "That game is full."`, {
   assert.equal((await h.send('game:cancel', {})).ok, true);
 });
 
-test('an answer for a question that is not open yet does not lock the later answer', {
-  todo: 'SPEC gap: submitAnswer writes the A# item before the gate check, so a premature answer is reused (choice and time) later',
-  timeout: 60_000,
-}, async (t) => {
+test('an answer for a question that is not open yet does not lock the later answer', { timeout: 60_000 }, async (t) => {
   await loadReady();
   const [hostUser, u1, u2] = await Promise.all([register('earlyh'), register('early1'), register('early2')]);
   const h = await connect(t, hostUser);

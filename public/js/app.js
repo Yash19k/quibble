@@ -1652,14 +1652,20 @@ async function startGame(btn) {
 }
 
 // ---------- question ----------
-function startCountdown(endsAt, totalMs, bar, label, onDone) {
+/** `onWarn(seconds)` runs as the time left passes 10 s and 5 s (skipped when the countdown starts below that). */
+function startCountdown(endsAt, totalMs, bar, label, onDone, onWarn) {
   clearInterval(tick);
   let done = false;
+  const warnAt = [10_000, 5000].filter((ms) => totalMs > ms && endsAt - serverNow() > ms);
   const update = () => {
     const left = Math.max(0, endsAt - serverNow());
     if (bar) bar.style.transform = `scaleX(${totalMs > 0 ? Math.min(1, left / totalMs) : 0})`;
     label.textContent = `${Math.ceil(left / 1000)}s`;
     label.classList.toggle('hurry', totalMs > 0 && left > 0 && left <= 5000);
+    if (left > 0 && left <= warnAt[0]) {
+      while (left <= warnAt[0]) warnAt.shift(); // a throttled tab can pass both at once: say it once
+      onWarn?.(Math.ceil(left / 1000));
+    }
     if (left <= 0 && !done) {
       done = true;
       clearInterval(tick);
@@ -1825,6 +1831,7 @@ function renderQuestion() {
   const shaped = !!room.bigScreen;
   const bar = el('i');
   const timeLabel = el('span', { class: 'timer', 'aria-hidden': 'true' });
+  const timeSpoken = el('p', { class: 'sr-only', 'aria-live': 'polite' }); // the ticking label would be read every second
   const status = el('div', { class: 'banner info', role: 'status', hidden: true });
   const count = el('span', { class: 'muted' });
   const options = tap ? (q.options || []).map((text, i) => optionButton(q, text, i, { shaped })) : [];
@@ -1846,6 +1853,7 @@ function renderQuestion() {
       el('div', { class: 'stage-qmain' },
         (content = renderQuestionContent(q.text)),
         el('div', { class: 'stage-timer' }, timeLabel)),
+      timeSpoken,
       answersEl,
       el('div', { class: 'row', style: 'justify-content:flex-end;margin-top:20px' }, fullscreenButton(), cancelGameButton())));
   } else {
@@ -1855,6 +1863,7 @@ function renderQuestion() {
         el('span', {}, `Question ${q.index + 1} of ${q.total ?? room.total}`),
         count,
         timeLabel),
+      timeSpoken,
       el('div', { class: 'bar', 'aria-hidden': 'true' }, bar),
       q.double ? doubleBadge() : null,
       content,
@@ -1872,6 +1881,8 @@ function renderQuestion() {
     if (questionUi?.key !== key) return;
     questionUi.timeUp = true;
     paintQuestion();
+  }, (seconds) => {
+    if (questionUi?.key === key && !answer) timeSpoken.textContent = `${seconds} seconds left`;
   });
 }
 

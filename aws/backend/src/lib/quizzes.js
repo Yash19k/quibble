@@ -3,7 +3,7 @@
 // A quiz is private to its owner unless `shared`: then anyone with its link can host it (but never read its answers).
 import crypto from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { ddb, scanAll, isConditionFailed, nowIso } from './db.js';
+import { ddb, scanAll, idFromRequest, isConditionFailed, nowIso } from './db.js';
 import { env } from './config.js';
 import { HttpError } from './errors.js';
 
@@ -48,11 +48,7 @@ export async function listQuizzes(ownerId) {
   return items;
 }
 
-/** A UUID-shaped id derived from the owner and the page's request id, so a resent create lands on the same quiz. */
-export function quizIdFor(ownerId, requestId) {
-  const h = crypto.createHash('sha256').update(`quiz:${ownerId}:${requestId}`).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
+export const quizIdFor = (ownerId, requestId) => idFromRequest('quiz', ownerId, requestId);
 
 /**
  * `requestId` (optional, one per "new quiz" form) makes the create idempotent: a save that is sent again because

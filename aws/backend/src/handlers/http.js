@@ -53,6 +53,10 @@ function readBody(event) {
 
 const sourceIp = (event) => event.requestContext?.http?.sourceIp || 'unknown';
 
+/** The page's id for one "new ..." form (optional): a resent save lands on the same item instead of making a copy. */
+const requestIdOf = (body) =>
+  (typeof body?.requestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(body.requestId) ? body.requestId : null);
+
 /** A game code from the URL: 6 letters or digits, upper-cased. */
 function gameCodeParam(raw) {
   const code = String(raw).trim().toUpperCase();
@@ -120,9 +124,7 @@ const routes = [
 
   ['POST', '/api/quizzes', async ({ event, body }) => {
     const user = await requireAuth(event);
-    // The page's id for this "new quiz" form: a resent save updates the same quiz instead of making a copy.
-    const requestId = typeof body?.requestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(body.requestId) ? body.requestId : null;
-    return [201, { quiz: quizFull(await createQuiz(user, parse(quizSchema, body), requestId)) }];
+    return [201, { quiz: quizFull(await createQuiz(user, parse(quizSchema, body), requestIdOf(body))) }];
   }],
 
   // The owner gets everything; anyone else only the summary of a shared quiz (enough to host it, never the answers).
@@ -244,7 +246,7 @@ const routes = [
 
   ['POST', '/api/admin/questions', async ({ event, body }) => {
     const me = await requireAdmin(event);
-    const question = await createQuestion(parse(questionSchema, body), me.id);
+    const question = await createQuestion(parse(questionSchema, body), me.id, requestIdOf(body));
     await admin.audit(me, 'question.create', questionTarget(question));
     return [201, { question }];
   }],

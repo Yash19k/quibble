@@ -281,7 +281,7 @@ Every alarm invokes the monitor function (`handlers/monitor.js`), which turns it
 | XSS | All dynamic text goes through `textContent`/`setAttribute` (`el()` in `common.js`, which also refuses string `on*` handlers and `javascript:` URLs). Every page has a CSP without inline scripts; `npm run publish` pins `connect-src` to this stack's two API hosts. |
 | Staff impersonation | Self sign-up refuses names like `Admin_2`, `QuibbleSupport` or `mod_team` (an admin can still assign any name). |
 | Malformed input | zod schemas on every body and socket message; game codes must be 6 letters/digits; path ids longer than 200 characters or with control characters are answered 404 before they reach DynamoDB (which would otherwise fail with a 500 and an error alert). |
-| Duplicate writes on flaky networks | Game creation, quiz creation and joins are idempotent: a resend (or a second tab) lands on the same game, quiz or seat. |
+| Duplicate writes on flaky networks | Game, quiz and question creation and joins are idempotent: a resend (or a second tab) lands on the same game, quiz, question or seat. |
 | Someone on your Wi-Fi reaching the dev server | `npm run dev` listens on 127.0.0.1 only, because it ships a known JWT secret and a default admin. `LOCAL_HOST=0.0.0.0` opens it to the network, for a phone on a network you trust. |
 | Stolen admin account | Sensitive admin actions are emailed (see [Email alerts](#email-alerts)); "sign out everywhere" and "reset password" revoke every token issued before them. |
 

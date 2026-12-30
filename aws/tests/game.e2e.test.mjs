@@ -929,6 +929,14 @@ test('admin: stats, question CRUD, a ban kicks a live socket out of its lobby', 
   const id = created.body.question.id;
   const listed = await api(`/api/admin/questions?category=${encodeURIComponent(category)}`, { token });
   assert.deepEqual(listed.body.questions.map((x) => x.id), [id]);
+  // A save sent again because its answer got lost (net.js retries gateway errors) must not add a second copy.
+  const again = { method: 'POST', token, body: { ...q, text: 'Sent twice?', requestId: rid() } };
+  const [first, second] = [await api('/api/admin/questions', again), await api('/api/admin/questions', again)];
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.equal(second.body.question.id, first.body.question.id, 'a resend lands on the same question');
+  const copies = (await api(`/api/admin/questions?category=${encodeURIComponent(category)}`, { token })).body.questions;
+  assert.equal(copies.filter((x) => x.text === 'Sent twice?').length, 1);
+  assert.equal((await api(`/api/admin/questions/${first.body.question.id}`, { method: 'DELETE', token })).status, 200);
   const badPut = await api(`/api/admin/questions/${id}`, { method: 'PUT', token, body: { ...q, correctIndex: 5 } });
   assert.equal(badPut.status, 400);
   const updated = await api(`/api/admin/questions/${id}`, { method: 'PUT', token, body: { ...q, text: 'Edited?', options: ['a', 'b', 'c'], correctIndex: 2 } });

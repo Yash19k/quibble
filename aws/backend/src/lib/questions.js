@@ -3,7 +3,7 @@
 // short per-container cache: a crowd hitting the API at once costs one Scan per warm Lambda, not one per request.
 import crypto from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, BatchWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { ddb, scanAll, isConditionFailed, nowIso, sleep } from './db.js';
+import { ddb, scanAll, idFromRequest, isConditionFailed, nowIso, sleep } from './db.js';
 import { env } from './config.js';
 import { HttpError } from './errors.js';
 import { cleanQuestion, typeOf, TYPES } from './qtypes.js';
@@ -107,8 +107,10 @@ export async function pickRandom(categories, count, types) {
   return sample(pool, count).map(mapQuestion);
 }
 
-export async function createQuestion(data, userId) {
-  const item = { id: crypto.randomUUID(), ...cleanQuestion(data), createdBy: userId, createdAt: nowIso() };
+/** `requestId` (optional, one per "New question" form): a save that is sent again overwrites its own question instead of adding a copy. */
+export async function createQuestion(data, userId, requestId = null) {
+  const id = requestId ? idFromRequest('question', userId, requestId) : crypto.randomUUID();
+  const item = { id, ...cleanQuestion(data), createdBy: userId, createdAt: nowIso() };
   await changing(() => ddb.send(new PutCommand({ TableName: env.questionsTable, Item: item })));
   return mapQuestion(item);
 }

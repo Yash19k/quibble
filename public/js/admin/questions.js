@@ -1,6 +1,6 @@
 // Question bank: search and filter, add / edit / delete, bulk delete, import (Open Trivia DB or a JSON file),
 // export to JSON, and rename or merge categories.
-import { api, el, toast, withPending, confirmDialog } from '../common.js';
+import { api, el, toast, withPending, confirmDialog, randomId } from '../common.js';
 import { questionEditor, answerSummary, TYPE_LABELS, TYPE_ICONS } from '../qeditor.js';
 import { aicon } from './icons.js';
 import {
@@ -121,6 +121,9 @@ export async function render(body, args, ctx) {
 
 function editView(body, existing, done) {
   const editor = questionEditor(existing);
+  // One id per new question, sent with every save: a save whose answer got lost and is sent again (by net.js or by
+  // pressing the button) updates the same question instead of adding a second copy.
+  const requestId = existing ? null : randomId();
   const error = el('div', { class: 'error', role: 'alert' });
   const save = el('button', {
     type: 'button',
@@ -134,7 +137,9 @@ function editView(body, existing, done) {
         return;
       }
       try {
-        await api(existing ? `/api/admin/questions/${existing.id}` : '/api/admin/questions', { method: existing ? 'PUT' : 'POST', body: payload });
+        await api(existing ? `/api/admin/questions/${existing.id}` : '/api/admin/questions', {
+          method: existing ? 'PUT' : 'POST', body: existing ? payload : { ...payload, requestId },
+        });
         toast(existing ? 'Saved' : 'Question added');
         await done();
       } catch (e) {

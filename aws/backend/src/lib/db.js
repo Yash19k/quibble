@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -138,6 +139,12 @@ export async function queryAll(params) {
 
 export const isConditionFailed = (err) =>
   err?.name === 'ConditionalCheckFailedException' || err?.name === 'TransactionCanceledException';
+
+/** A UUID-shaped id derived from who is creating a `kind` and the page's request id, so a resent create lands on the same item. */
+export function idFromRequest(kind, userId, requestId) {
+  const h = crypto.createHash('sha256').update(`${kind}:${userId}:${requestId}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 export const nowIso = () => new Date().toISOString();
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

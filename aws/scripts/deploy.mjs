@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { deployInputError } from './deploy-input.mjs';
 
 // stack.mjs loads an AWS SDK client (a root devDependency): explain a missing one instead of crashing.
 let AWS_DIR, STACK;
@@ -19,19 +20,23 @@ try {
   process.exit(1);
 }
 
-// Only plain Name=value pairs, so they are safe to pass through a shell.
-const PARAM = /^[A-Za-z][A-Za-z0-9]*=[\w.:/@+-]*$/;
 const extraParams = process.argv.slice(2);
-for (const p of extraParams) {
-  if (!PARAM.test(p)) {
-    console.error(`Unexpected argument "${p}". Pass template parameters as Name=value, e.g. LateGraceMs=5000`);
-    process.exit(1);
-  }
+const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+const secretFile = path.join(AWS_DIR, '.jwt-secret');
+let secret = process.env.JWT_SECRET;
+if (!secret) {
+  if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
+  secret = fs.readFileSync(secretFile, 'utf8').trim();
+}
+const problem = deployInputError({ stack: STACK, region, secret, params: extraParams });
+if (problem) {
+  console.error(problem);
+  process.exit(1);
 }
 
 function run(cmd, args) {
   console.log(`\n> ${cmd} ${args.map((a) => (a.startsWith('JwtSecret=') ? 'JwtSecret=****' : a)).join(' ')}`);
-  // On Windows `sam` is a .cmd file, which only runs through a shell (the arguments are joined unquoted, as before).
+  // On Windows `sam` is a .cmd file, which only runs through a shell (the arguments are joined unquoted: deploy-input.mjs has checked them).
   const r = process.platform === 'win32'
     ? spawnSync([cmd, ...args].join(' '), { cwd: AWS_DIR, stdio: 'inherit', shell: true })
     : spawnSync(cmd, args, { cwd: AWS_DIR, stdio: 'inherit' });
@@ -41,14 +46,6 @@ function run(cmd, args) {
 // Readiness report first (SAM version, credentials, Lambda quota, live games). It never stops the deploy.
 spawnSync(process.execPath, [path.join(AWS_DIR, 'scripts', 'preflight.mjs'), '--warn-only'], { stdio: 'inherit' });
 
-const secretFile = path.join(AWS_DIR, '.jwt-secret');
-let secret = process.env.JWT_SECRET;
-if (!secret) {
-  if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
-  secret = fs.readFileSync(secretFile, 'utf8').trim();
-}
-
-const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
 run('sam', ['build']);
 run('sam', [
   'deploy',

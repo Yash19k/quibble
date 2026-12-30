@@ -15,7 +15,7 @@ const view = { q: '', filter: 'all', page: 0 };
 async function setShared(quiz, shared, busy = (work) => work()) {
   const ok = await confirmDialog(shared
     ? { title: `Share “${quiz.title}” again?`, message: 'Anyone with its link can host it again.', confirmLabel: 'Share' }
-    : { title: `Stop sharing “${quiz.title}”?`, message: 'Its link stops working for everyone but the owner, who keeps the quiz.', confirmLabel: 'Stop sharing', danger: true });
+    : { title: `Stop sharing “${quiz.title}”?`, message: 'Its link stops working for everyone but the owner, who keeps the quiz but can’t share it again.', confirmLabel: 'Stop sharing', danger: true });
   if (!ok) return false;
   await busy(() => api(`/api/admin/quizzes/${quiz.id}`, { method: 'PATCH', body: { shared } }));
   toast(shared ? 'Shared' : 'No longer shared');

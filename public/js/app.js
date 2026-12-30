@@ -1206,7 +1206,8 @@ function quizBuilder(body, quiz) {
   const requestId = quiz?.id ? null : randomId();
   const title = el('input', { id: 'quiz-title', maxlength: 60, value: quiz?.title || '', placeholder: 'e.g. Friday office trivia' });
   const desc = el('input', { id: 'quiz-desc', maxlength: 200, value: quiz?.description || '', placeholder: 'Optional' });
-  const shared = el('input', { type: 'checkbox', checked: !!quiz?.shared });
+  const blocked = !!quiz?.sharingBlocked; // an admin stopped the sharing; the server refuses to turn it back on
+  const shared = el('input', { type: 'checkbox', checked: !!quiz?.shared, disabled: blocked });
   const list = el('div', { class: 'quiz-questions' });
   const error = el('div', { class: 'error', role: 'alert' });
   const entries = [];
@@ -1293,7 +1294,7 @@ function quizBuilder(body, quiz) {
       el('label', { for: 'quiz-title' }, 'Title'), title,
       el('label', { for: 'quiz-desc' }, 'Description'), desc,
       el('label', { class: 'check-row' }, shared,
-        el('span', {}, 'Let anyone with the link host this quiz', el('small', {}, "They can run it but never see the answers"))),
+        el('span', {}, 'Let anyone with the link host this quiz', el('small', {}, blocked ? 'An admin turned off sharing for this quiz' : 'They can run it but never see the answers'))),
       el('p', { class: 'hint' }, `Up to ${MAX_QUIZ_QUESTIONS} questions. Mix the types: multiple choice, true/false, type it, put in order, closest number.`)),
     list,
     addBtn,

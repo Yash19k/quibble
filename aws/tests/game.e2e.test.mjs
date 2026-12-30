@@ -1406,6 +1406,25 @@ test('admin console: question import / rename / bulk delete, quiz moderation, an
   assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'PATCH', token, body: { shared: false } })).status, 200);
   assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: other.token })).status, 404, 'unshared: gone for others');
   assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: owner.token })).status, 200, 'the owner keeps it');
+  // The owner can still edit it, but not undo the admin's decision by ticking "share" again.
+  const reshared = await api(`/api/quizzes/${quiz.id}`, { method: 'PUT', token: owner.token, body: { ...QUIZ, title: 'Edited', shared: true } });
+  assert.equal(reshared.status, 200);
+  assert.equal(reshared.body.quiz.title, 'Edited');
+  assert.equal(reshared.body.quiz.shared, false);
+  assert.equal(reshared.body.quiz.sharingBlocked, true, 'the quiz builder can say why');
+  assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: other.token })).status, 404, 'still unshared');
+  assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'PATCH', token, body: { shared: true } })).status, 200);
+  assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: other.token })).status, 200, 'an admin can allow it again');
+  const allowed = await api(`/api/quizzes/${quiz.id}`, { method: 'PUT', token: owner.token, body: { ...QUIZ, shared: false } });
+  assert.equal(allowed.body.quiz.sharingBlocked, false, 'sharing is the owner’s choice again');
+
+  // Resending the create of a blocked quiz (same request id) must not lift the block either.
+  const create = { method: 'POST', token: owner.token, body: { ...QUIZ, shared: true, requestId: rid() } };
+  const made = (await api('/api/quizzes', create)).body.quiz;
+  assert.equal((await api(`/api/admin/quizzes/${made.id}`, { method: 'PATCH', token, body: { shared: false } })).status, 200);
+  const resent = await api('/api/quizzes', create);
+  assert.equal(resent.body.quiz.id, made.id);
+  assert.equal(resent.body.quiz.shared, false);
   assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'DELETE', token })).status, 200);
   assert.equal((await api(`/api/quizzes/${quiz.id}`, { token: owner.token })).status, 404);
   assert.equal((await api(`/api/admin/quizzes/${quiz.id}`, { method: 'DELETE', token })).status, 404);
